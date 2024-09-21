@@ -1,42 +1,46 @@
 import os
-import requests
 import time
-import urllib3
-from dotenv import load_dotenv
-from datetime import datetime
+import logging
+import psutil
 from app.db import save_alerts_to_db
-from app.config import BASE_URL, SERVICE_KEY
+from app.models import create_table
+from app.config import SESSION
+from app.api import fetch_disaster_data
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-load_dotenv()
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+)
 
-ENDPOINT = "/V2/api/DSSP-IF-00247"
 
+# 리소스 사용량 출력 함수
+def print_resource_usage():
+    process = psutil.Process(os.getpid())
+    mem_info = process.memory_info()
+    cpu_percent = process.cpu_percent(interval=1)  # CPU 사용률(%)
 
-def fetch_disaster_data():
-
-    today = datetime.now().strftime("%Y%m%d")
-
-    params = {
-        "serviceKey": SERVICE_KEY,
-        "numOfRows": "10000",
-        "pageNo": "1",
-        "crtDt": today,
-    }
-
-    response = requests.get(BASE_URL + ENDPOINT, params=params, verify=False)
-    if response.status_code == 200:
-        data = response.json().get("body", [])
-        print(f"Fetched {len(data)} disaster alerts.")
-        return data
-    else:
-        print(f"Error: {response.status_code}")
-        return None
+    logging.info(
+        f"Memory usage: {mem_info.rss / (1024 * 1024):.2f} MB"
+    )  # 메모리 사용량(MB)
+    logging.info(f"CPU usage: {cpu_percent:.2f} %")  # CPU 사용률(%)
 
 
 if __name__ == "__main__":
+    create_table()  # 최초 실행 시 테이블 생성
     while True:
-        alerts = fetch_disaster_data()
-        if alerts:
-            save_alerts_to_db(alerts)
-        time.sleep(90)  # 90초마다 API 호출
+        start_time = time.time()
+        logging.info("Job started.")
+
+        # 리소스 사용량 측정
+        print_resource_usage()
+
+        alerts = fetch_disaster_data(SESSION)
+        save_alerts_to_db(alerts)
+
+        end_time = time.time()
+        elapsed_time = end_time - start_time
+        logging.info(f"Job finished. Elapsed time: {elapsed_time:.2f} seconds")
+
+        # 리소스 사용량 다시 측정
+        print_resource_usage()
+
+        time.sleep(90)
