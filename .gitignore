@@ -1,0 +1,46 @@
+# Python specific
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.so
+
+# Virtual environments
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints
+
+# dotenv environment variables
+.env
+
+# Byte-compiled / optimized / DLL files
+*.pyc
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+*.cover
+.cache
+nosetests.xml
+coverage.xml
+*.log
+
+# MacOS
+.DS_Store
+
+# PostgreSQL dump files
+*.sql
+
+# Logs
+*.log
+
+# Any SQL dump files
+*.dump
