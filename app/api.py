@@ -1,15 +1,12 @@
-from datetime import datetime
+import aiohttp
 import logging
-
-import requests
-import urllib3
 from app.config import BASE_URL, SERVICE_KEY
+from datetime import datetime
 
 ENDPOINT = "/V2/api/DSSP-IF-00247"
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-
-def fetch_disaster_data(session):
+async def fetch_disaster_data() -> list:
+    """행정안전부 API로부터 데이터를 비동기적으로 수집."""
     today = datetime.now().strftime("%Y%m%d")
     params = {
         "serviceKey": SERVICE_KEY,
@@ -17,18 +14,13 @@ def fetch_disaster_data(session):
         "pageNo": "1",
         "crtDt": today,
     }
-    try:
-        response = session.get(
-            BASE_URL + ENDPOINT, params=params, verify=False, timeout=10
-        )
-        response.raise_for_status()
-        data = response.json().get("body", [])
-        if data is None:
-            logging.error("No data received from API.")
-            return []
 
-        logging.info(f"Fetched {len(data)} disaster alerts.")
-        return data
-    except requests.exceptions.RequestException as e:
-        logging.error(f"API request error: {e}")
-        return []
+    async with aiohttp.ClientSession() as session:
+        try:
+            async with session.get(BASE_URL + ENDPOINT, params=params, ssl=False, timeout=10) as response:
+                response.raise_for_status()
+                data = await response.json()
+                return data.get("body", [])
+        except aiohttp.ClientError as e:
+            logging.error(f"API request error: {e}")
+            return []

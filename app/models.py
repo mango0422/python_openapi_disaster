@@ -1,26 +1,14 @@
-import logging
-from app.db import get_db_connection
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy import Column, String, DateTime
 
-def create_table():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS disaster_alerts (
-                id SERIAL PRIMARY KEY,
-                sn VARCHAR(50) UNIQUE,
-                message TEXT,
-                region TEXT,
-                created_at TIMESTAMP,
-                emergency_level VARCHAR(50),
-                alert_type VARCHAR(50)
-            )
-        """)
-        conn.commit()
-        logging.info("Table 'disaster_alerts' ensured to exist.")
-    except Exception as e:
-        logging.error(f"Error creating table: {e}")
-        conn.rollback()
-    finally:
-        cursor.close()
-        conn.close()
+Base = declarative_base()
+
+class DisasterAlert(Base):
+    __tablename__ = 'disaster_alerts'
+
+    SN = Column(String, primary_key=True)
+    MSG_CN = Column(String)
+    RCPTN_RGN_NM = Column(String)
+    CRT_DT = Column(DateTime)
+    EMRG_STEP_NM = Column(String)
+    DST_SE_NM = Column(String)

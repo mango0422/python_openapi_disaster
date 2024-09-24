@@ -1,46 +1,27 @@
-import os
-import time
-import logging
-import psutil
-from app.db import save_alerts_to_db
-from app.models import create_table
-from app.config import SESSION
+import asyncio
 from app.api import fetch_disaster_data
+from app.producer import send_to_rabbitmq
+from app.database import insert_data, check_new_data
+from app.scheduler import schedule_task
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
-)
+async def process_data():
+    """데이터 수집 후 RabbitMQ로 전송하는 비동기 프로세스."""
+    data = await fetch_disaster_data()
 
+    if not data:
+        return
 
-# 리소스 사용량 출력 함수
-def print_resource_usage():
-    process = psutil.Process(os.getpid())
-    mem_info = process.memory_info()
-    cpu_percent = process.cpu_percent(interval=1)  # CPU 사용률(%)
+    for alert in data:
+        # 데이터베이스에 데이터 삽입
+        await insert_data(alert)
 
-    logging.info(
-        f"Memory usage: {mem_info.rss / (1024 * 1024):.2f} MB"
-    )  # 메모리 사용량(MB)
-    logging.info(f"CPU usage: {cpu_percent:.2f} %")  # CPU 사용률(%)
+        # 새 데이터 확인 후 RabbitMQ로 메시지 전송
+        if await check_new_data(alert['SN']):
+            await send_to_rabbitmq(alert)
 
+async def main():
+    """스케줄러로 90초마다 데이터를 처리하는 메인 함수."""
+    await schedule_task(90, process_data)
 
 if __name__ == "__main__":
-    create_table()  # 최초 실행 시 테이블 생성
-    while True:
-        start_time = time.time()
-        logging.info("Job started.")
-
-        # 리소스 사용량 측정
-        print_resource_usage()
-
-        alerts = fetch_disaster_data(SESSION)
-        save_alerts_to_db(alerts)
-
-        end_time = time.time()
-        elapsed_time = end_time - start_time
-        logging.info(f"Job finished. Elapsed time: {elapsed_time:.2f} seconds")
-
-        # 리소스 사용량 다시 측정
-        print_resource_usage()
-
-        time.sleep(90)
+    asyncio.run(main())

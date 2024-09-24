@@ -47,5 +47,11 @@ services:
           cpus: "0.25" # 최소 CPU 요구 사항 (0.25 코어)
           memory: "128M" # 최소 메모리 요구 사항 (256MB)
 
+  rabbitmq:
+    image: rabbitmq:management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
 volumes:
   postgres_data:
