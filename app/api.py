@@ -20,7 +20,9 @@ async def fetch_disaster_data() -> list:
             async with session.get(BASE_URL + ENDPOINT, params=params, ssl=False, timeout=10) as response:
                 response.raise_for_status()
                 data = await response.json()
-                return data.get("body", [])
+                body = data.get("body", [])
+                logging.info(f"API 요청 성공: {len(body)}개의 데이터를 수신했습니다.")
+                return body
         except aiohttp.ClientError as e:
-            logging.error(f"API request error: {e}")
+            logging.error(f"API 요청 실패: {e}")
             return []

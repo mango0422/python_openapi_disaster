@@ -19,6 +19,8 @@ services:
       timeout: 10s # 10초 내에 응답이 없으면 실패로 간주
       retries: 5 # 5번 실패하면 컨테이너를 비정상으로 간주
       start_period: 10s # 10초 대기 후 헬스체크 시작
+    networks:
+      - kpaas-network
     deploy:
       resources:
         limits:
@@ -37,6 +39,8 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    networks:
+      - kpaas-network
     command: ["python", "main.py"]
     deploy:
       resources:
@@ -49,9 +53,55 @@ services:
 
   rabbitmq:
     image: rabbitmq:management
+    networks:
+      - kpaas-network
     ports:
       - "5672:5672"
       - "15672:15672"
+      - "15972:15972"
+    environment:
+      RABBITMQ_DEFAULT_USER: mango
+      RABBITMQ_DEFAULT_PASS: mango
+
+  postgres_exporter:
+    image: wrouesnel/postgres_exporter
+    container_name: postgres_exporter
+    networks:
+      - kpaas-network
+    environment:
+      DATA_SOURCE_NAME: "postgresql://mango:mango@postgres:5432/sourcedb?sslmode=disable" # 컨테이너 내부 포트 5432
+    ports:
+      - "9187:9187" # PostgreSQL Exporter 포트
+    restart: always
+
+  prometheus:
+    image: prom/prometheus
+    container_name: prometheus
+    networks:
+      - kpaas-network
+    ports:
+      - "9090:9090" # Prometheus monitoring
+    volumes:
+      - ./prometheus_data:/etc/prometheus
+    restart: always
+
+  grafana:
+    image: grafana/grafana
+    container_name: grafana
+    networks:
+      - kpaas-network
+    ports:
+      - "3000:3000" # Grafana dashboard
+    environment:
+      - GF_SECURITY_ADMIN_USER=mango
+      - GF_SECURITY_ADMIN_PASSWORD=akdrhqls
+    volumes:
+      - ./grafana_data:/var/lib/grafana
+    restart: always
 
 volumes:
   postgres_data:
+
+networks:
+  kpaas-network:
+    driver: bridge
