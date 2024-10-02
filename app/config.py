@@ -18,6 +18,11 @@ RABBITMQ_LOGIN = os.getenv("RABBITMQ_LOGIN")
 RABBITMQ_PASSWORD = os.getenv("RABBITMQ_PASSWORD")
 RABBITMQ_QUEUE = os.getenv("RABBITMQ_QUEUE")
 
+# Redis 설정
+REDIS_HOST = os.getenv("REDIS_HOST")
+REDIS_PORT = int(os.getenv("REDIS_PORT"))
+REDIS_DB = int(os.getenv("REDIS_DB", 0))
+
 # API 설정
 SERVICE_KEY = os.getenv("SERVICE_KEY")
 BASE_URL = os.getenv("BASE_URL")

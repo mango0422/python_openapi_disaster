@@ -13,15 +13,14 @@ async def process_data():
         logging.warning("API에서 수신된 데이터가 없습니다.")
         return
 
-    for alert in data:
-        # 새로운 데이터인지 확인
-        if not await check_new_data(alert['SN']):
-            # 데이터베이스에 데이터 삽입
-            await insert_data(alert)
-            # RabbitMQ로 메시지 전송
-            await send_to_rabbitmq(alert)
-        else:
-            logging.info(f"이미 처리된 데이터입니다: SN={alert['SN']}")
+    # TaskGroup을 사용해 동시 작업 처리
+    async with asyncio.TaskGroup() as tg:
+        for alert in data:
+            if not await check_new_data(alert['SN']):
+                tg.create_task(insert_data(alert))
+                tg.create_task(send_to_rabbitmq(alert))
+            else:
+                logging.info(f"이미 처리된 데이터입니다: SN={alert['SN']}")
 
 async def main():
     """스케줄러로 90초마다 데이터를 처리하는 메인 함수."""
