@@ -8,8 +8,8 @@ services:
       POSTGRES_DB: sourcedb # 데이터베이스 이름
       TZ: "Asia/Seoul" # 시간대 설정
     volumes:
-      - ./db/./init.db:/docker-entrypoint-initdb.d/ # 초기화 스크립트 경로 설정
-      - ./db/pgdata:/var/lib/postgresql/data # 데이터 저장소 설정
+      - ./docker-volumes/db/init.db:/docker-entrypoint-initdb.d/ # 초기화 스크립트 경로 설정
+      - ./docker-volumes/db/pgdata:/var/lib/postgresql/data # 데이터 저장소 설정
     ports:
       - "5432:5432" # PostgreSQL 기본 포트
     restart: unless-stopped # 컨테이너가 중지되었을 때 재시작 설정
@@ -31,7 +31,7 @@ services:
           memory: "256M" # 최소 메모리 요구 사항 (256MB)
 
   app:
-    build: .
+    build: ./
     env_file:
       - ./.env
     depends_on:
@@ -50,6 +50,45 @@ services:
         reservations:
           cpus: "0.25" # 최소 CPU 요구 사항 (0.25 코어)
           memory: "128M" # 최소 메모리 요구 사항 (256MB)
+
+  redis:
+    image: redis:alpine
+    container_name: redis_cache
+    restart: always
+    ports:
+      - "6379:6379"
+    environment:
+      - REDIS_MAXMEMORY=200mb
+      - REDIS_MAXMEMORY_POLICY=allkeys-lru
+    volumes:
+      - ./docker-volumes/redis_data:/data
+    command:
+      [
+        "redis-server",
+        "--maxmemory",
+        "200mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+      ]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s # Healthcheck 실행 주기
+      timeout: 10s # 응답 대기 시간
+      retries: 3 # 실패 허용 횟수
+      start_period: 10s # 컨테이너 시작 후 첫 healthcheck 대기 시간
+    networks:
+      - kpaas-network
+
+  redis_exporter:
+    image: oliver006/redis_exporter
+    container_name: redis_exporter
+    environment:
+      - REDIS_ADDR=redis:6379 # Redis 서버 주소
+    ports:
+      - "9121:9121" # Redis Exporter 포트
+    restart: always
+    networks:
+      - kpaas-network
 
   rabbitmq:
     image: rabbitmq:management
@@ -82,7 +121,7 @@ services:
     ports:
       - "9090:9090" # Prometheus monitoring
     volumes:
-      - ./prometheus_data:/etc/prometheus
+      - ./docker-volumes/prometheus_data:/etc/prometheus
     restart: always
 
   grafana:
@@ -96,7 +135,7 @@ services:
       - GF_SECURITY_ADMIN_USER=mango
       - GF_SECURITY_ADMIN_PASSWORD=akdrhqls
     volumes:
-      - ./grafana_data:/var/lib/grafana
+      - ./docker-volumes/grafana_data:/var/lib/grafana
     restart: always
 
 volumes:
