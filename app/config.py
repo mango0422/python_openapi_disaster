@@ -29,3 +29,10 @@ BASE_URL = os.getenv("BASE_URL")
 
 # 로깅 설정
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
+# SFTP 설정
+REMOTE_HOST = os.getenv("REMOTE_HOST")
+REMOTE_PORT = int(os.getenv("REMOTE_PORT", 22))
+REMOTE_USERNAME = os.getenv("REMOTE_USERNAME")
+REMOTE_PASSWORD = os.getenv("REMOTE_PASSWORD")
+REMOTE_PATH = os.getenv("REMOTE_PATH")

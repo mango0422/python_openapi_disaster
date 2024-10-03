@@ -45,3 +45,4 @@ coverage.xml
 # Any SQL dump files
 *.dump
 db/
+docker-volumes/

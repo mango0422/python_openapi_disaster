@@ -7,15 +7,12 @@ from app.cache import cache_data, get_cached_data
 from sqlalchemy import select
 import logging
 
-# 비동기 엔진 생성
 DATABASE_URL = f"postgresql+asyncpg://{DBUSER}:{DBPASSWORD}@{DBHOST}:{DBPORT}/{DBNAME}"
 engine = create_async_engine(DATABASE_URL, echo=True)
-
-# 세션 생성
 async_session = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
 async def create_tables():
-    """DB 테이블이 없으면 생성"""
+    """DB 테이블이 없으면 생성."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         logging.info("데이터베이스 테이블이 생성되었습니다.")

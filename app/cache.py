@@ -1,4 +1,4 @@
-import redis.asyncio as aioredis
+import aioredis
 import json
 import pytz
 from datetime import datetime, timedelta
@@ -9,7 +9,7 @@ KST = pytz.timezone('Asia/Seoul')
 
 async def get_redis_connection():
     """Redis 연결을 생성."""
-    return aioredis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB)
+    return aioredis.from_url(f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}")
 
 async def cache_data(key: str, value: dict, expiration: int = 3600):
     """Redis에 데이터를 캐싱."""
@@ -28,9 +28,6 @@ async def get_cached_data(key: str):
 
 async def cache_data_with_kst(key: str, value: dict, days: int = 1):
     """한국 시간 기준으로 Redis에 데이터를 캐싱 (days 단위로 캐싱 기간 설정)."""
-    now = datetime.now(KST)
-    # 주어진 일수 만큼 캐싱 기간 설정
     expiration_time = int(timedelta(days=days).total_seconds())
-
     await cache_data(key, value, expiration=expiration_time)
     logging.info(f"한국 시간 기준으로 캐시 데이터 저장: {key}, 만료 시간: {expiration_time}초 후")
