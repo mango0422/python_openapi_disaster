@@ -25,8 +25,8 @@ async def process_data():
 async def main():
     """스케줄러로 90초마다 데이터를 처리하는 메인 함수."""
     await create_tables()
-    await schedule_task(90, process_data)  # 90초마다 실행
-    await schedule_daily_task(daily_cleanup)  # 매일 00시 실행
+    await schedule_task(90, process_data)
+    await schedule_daily_task(daily_cleanup)
 
 if __name__ == "__main__":
     logging.info("프로그램이 시작되었습니다.")

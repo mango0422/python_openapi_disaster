@@ -22,8 +22,7 @@ async def schedule_daily_task(task: callable):
         wait_time = (next_run_time - now).total_seconds()
 
         logging.info(f"다음 작업 실행 예정 시간: {next_run_time}")
-        await asyncio.sleep(wait_time)  # 다음 00시까지 대기
+        await asyncio.sleep(wait_time)
         
-        # 매일 00시에 작업 실행
         await task()
         logging.info("작업 실행 완료.")

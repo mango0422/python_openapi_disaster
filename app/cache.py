@@ -1,14 +1,13 @@
 import redis.asyncio as redis
 import json
 import pytz
-from datetime import datetime, timedelta
+from datetime import datetime
 import logging
 import os
 from redis.exceptions import ConnectionError
+from app.config import REDIS_HOST, REDIS_PORT, REDIS_DB
 
 KST = pytz.timezone("Asia/Seoul")
-
-# 로컬 캐시 저장 경로 설정
 LOCAL_CACHE_PATH = "local_cache.json"
 
 
@@ -21,7 +20,7 @@ async def get_redis_connection():
         return redis_conn
     except ConnectionError as e:
         logging.error(f"Redis 연결 실패: {e}")
-        raise e
+        return None  # 실패 시 None을 반환하도록 수정
 
 
 async def cache_data(key: str, value: dict, expiration: int = 3600):
@@ -32,8 +31,7 @@ async def cache_data(key: str, value: dict, expiration: int = 3600):
         logging.info(f"캐시에 데이터 저장: {key}")
     except Exception as e:
         logging.error(f"Redis에 데이터 저장 중 오류 발생: {e}")
-        # Redis 실패 시 로컬 캐시로 저장
-        save_to_local_cache(key, value)
+        save_to_local_cache(key, value)  # 실패 시 로컬 캐시에 저장
 
 
 async def get_cached_data(key: str):
@@ -41,7 +39,7 @@ async def get_cached_data(key: str):
     try:
         redis_conn = await get_redis_connection()
         data = await redis_conn.get(key)
-        if data:
+        if data is not None:  # None이 아닌 경우에만 처리
             logging.info(f"캐시에서 데이터 조회: {key}")
             return json.loads(data)
         else:
@@ -52,35 +50,29 @@ async def get_cached_data(key: str):
         # Redis 조회 실패 시 로컬 캐시에서 조회
         return get_from_local_cache(key)
 
-
-LOCAL_CACHE_PATH = "local_cache.json"
-
 def default_serializer(obj):
-    """datetime 객체를 JSON 직렬화 가능하도록 변환"""
+    """datetime 객체를 직렬화 가능하도록 변환"""
     if isinstance(obj, datetime):
         return obj.isoformat()
     raise TypeError(f"Type {type(obj)} not serializable")
 
+
 def save_to_local_cache(key: str, value: dict):
     """로컬 파일에 캐시 데이터를 저장."""
     try:
-        # 파일이 없으면 새로 생성
         if not os.path.exists(LOCAL_CACHE_PATH):
             with open(LOCAL_CACHE_PATH, "w") as f:
                 json.dump({}, f)
 
-        # 파일이 존재하면 기존 내용을 불러오기
         with open(LOCAL_CACHE_PATH, "r") as f:
             try:
                 local_cache = json.load(f)
             except json.JSONDecodeError:
                 logging.error("로컬 캐시 파일이 손상되었습니다. 새로 생성합니다.")
-                local_cache = {}  # 캐시 파일이 손상되면 빈 딕셔너리로 재생성
+                local_cache = {}  # 손상된 경우 빈 캐시로 생성
 
-        # 새로운 데이터 추가
         local_cache[key] = value
 
-        # 캐시 파일 저장 (datetime 직렬화 처리 포함)
         with open(LOCAL_CACHE_PATH, "w") as f:
             json.dump(local_cache, f, default=default_serializer)
 
@@ -88,6 +80,7 @@ def save_to_local_cache(key: str, value: dict):
 
     except Exception as e:
         logging.error(f"로컬 캐시에 데이터 저장 중 오류 발생: {e}")
+
 
 def get_from_local_cache(key: str):
     """로컬 파일에서 캐시 데이터를 조회."""

@@ -13,12 +13,10 @@ async def save_to_log_file(message: str):
             f.write(f"[{current_time}] {message}\n")
             logging.info(f"메시지를 로그 파일에 저장: {message}")
 
-        # SFTP로 로그 파일을 외부 서버로 전송
         await send_log_to_remote(file_name)
 
     except Exception as e:
         logging.error(f"로그 파일 저장 또는 전송 중 오류 발생: {e}")
-
 
 async def send_log_to_remote(file_name):
     """로그 파일을 SFTP로 외부 서버에 전송하는 함수."""

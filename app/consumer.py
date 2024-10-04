@@ -1,7 +1,9 @@
 import aio_pika
 import logging
-from app.log_file import save_to_log_file  # transfer_log_to_vm을 직접 사용할 필요 없음
+from app.log_file import save_to_log_file
 from app.rabbitmq_cleanup import delete_all_messages
+from app.config import RABBITMQ_HOST, RABBITMQ_PORT, RABBITMQ_LOGIN, RABBITMQ_PASSWORD, RABBITMQ_QUEUE
+import asyncio
 
 async def consume_from_rabbitmq():
     """RabbitMQ에서 메시지를 소비."""
@@ -28,7 +30,6 @@ async def consume_from_rabbitmq():
                 async for message in queue_iter:
                     async with message.process(requeue=False):
                         logging.info(f"RabbitMQ로부터 메시지 수신: {message.body.decode()}")
-                        # 메시지를 파일로 저장하고 외부 서버로 전송
                         await save_to_log_file(message.body.decode())
                         await message.ack()
 
@@ -38,13 +39,10 @@ async def consume_from_rabbitmq():
 async def daily_cleanup():
     """RabbitMQ 메시지를 로그 파일로 저장하고 전송 후 큐에서 삭제하는 작업."""
     try:
-        # RabbitMQ에서 메시지 소비하고 로그 파일로 저장
         await consume_from_rabbitmq()
-        # 메시지 전송 후 큐 비우기
         await delete_all_messages()
         logging.info("RabbitMQ 큐 메시지 삭제 및 로그 전송 성공.")
     except Exception as e:
         logging.error(f"로그 전송 및 큐 삭제 작업 중 오류 발생: {e}")
-        # 오류 발생 시 5초 후 재시도
         await asyncio.sleep(5)
         await daily_cleanup()
