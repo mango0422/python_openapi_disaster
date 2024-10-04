@@ -46,3 +46,4 @@ coverage.xml
 *.dump
 db/
 docker-volumes/
+local_cache.json

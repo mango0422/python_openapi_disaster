@@ -5,7 +5,7 @@ asyncpg==0.29.0
 aiohttp==3.10.5
 aio-pika==9.4.3
 pydantic==2.9.2
-aioredis==2.0.1
 pytz==2024.2
 setuptools==75.1.0
 redis==5.1.0
+paramiko==3.5.0
