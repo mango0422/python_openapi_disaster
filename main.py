@@ -1,33 +1,45 @@
+# main.py
 import asyncio
 import logging
-from app.api import fetch_disaster_data
-from app.producer import send_to_rabbitmq
-from app.database import insert_data, check_new_data, create_tables
-from app.scheduler import schedule_task, schedule_daily_task
-from app.consumer import daily_cleanup
+from urllib.request import Request
+from fastapi import FastAPI
+from app.gps import app as gps_app
+from app.producer import send_data_to_spring_boot  # Spring Boot로 데이터 전송 함수
+from app.redis_listener import listen_for_alerts  # Redis에서 이벤트 수신
+from app.background_tasks import redis_publish    # Redis에 알림 게시
 
-async def process_data():
-    """데이터 수집 후 RabbitMQ로 전송하는 비동기 프로세스."""
-    data = await fetch_disaster_data()
+# FastAPI 애플리케이션
+main_app = FastAPI()
 
-    if not data:
-        logging.warning("API에서 수신된 데이터가 없습니다.")
-        return
+# GPS 엔드포인트를 메인 앱에 마운트
+main_app.mount("/gps", gps_app)
 
-    async with asyncio.TaskGroup() as tg:
-        for alert in data:
-            if not await check_new_data(alert['SN']):
-                tg.create_task(insert_data(alert))
-                tg.create_task(send_to_rabbitmq(alert))
-            else:
-                logging.info(f"이미 처리된 데이터입니다: SN={alert['SN']}")
+# 새로운 데이터를 수신하면 Spring Boot로 전송
+@main_app.on_event("startup")
+async def startup_event():
+    asyncio.create_task(listen_for_alerts())
 
-async def main():
-    """스케줄러로 90초마다 데이터를 처리하는 메인 함수."""
-    await create_tables()
-    await schedule_task(90, process_data)
-    await schedule_daily_task(daily_cleanup)
+# 알림을 수동으로 발행할 수 있는 API (테스트용)
+@main_app.post("/publish-alert/")
+async def publish_alert(user_id: str, title: str, body: str):
+    await redis_publish(user_id, title, body)
+    return {"message": "Alert published successfully"}
 
+# 메인 실행
 if __name__ == "__main__":
-    logging.info("프로그램이 시작되었습니다.")
-    asyncio.run(main())
+    import uvicorn
+    logging.basicConfig(level=logging.INFO)
+    uvicorn.run(main_app, host="0.0.0.0", port=8000)
+
+# Spring Boot에서 ACK 메시지를 받는 엔드포인트
+@main_app.post("/ack")
+async def receive_ack(request: Request):
+    data = await request.json()
+    logging.info(f"Received ACK from Spring Boot: {data}")
+    return {"status": "ACK logged"}
+
+# 테스트 메시지 발행 API (FastAPI -> Redis -> Spring Boot)
+@main_app.post("/publish-test/")
+async def publish_test(user_id: str, title: str, body: str):
+    await redis_publish(user_id, title, body)
+    return {"message": "Test message published to Redis"}

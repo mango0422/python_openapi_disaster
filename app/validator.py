@@ -1,3 +1,4 @@
+# app/validator.py
 from pydantic import BaseModel, ValidationError
 import logging
 
@@ -14,5 +15,5 @@ def validate_data(data: dict):
         validated_data = DisasterAlertValidator(**data)
         return validated_data.dict()
     except ValidationError as e:
-        logging.error(f"데이터 유효성 검사 실패: {e}")
+        logging.error(f"Data validation failed: {e}")
         return None

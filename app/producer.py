@@ -1,116 +1,29 @@
-import asyncio
-import aio_pika
-import json
+# app/producer.py
+import aiohttp
 import logging
-import os
-from datetime import datetime
-from app.config import (
-    RABBITMQ_HOST,
-    RABBITMQ_QUEUE,
-    RABBITMQ_PORT,
-    RABBITMQ_LOGIN,
-    RABBITMQ_PASSWORD,
-)
-from app.cache import cache_data, save_to_local_cache
-from app.database import insert_data
-from app.cache import get_redis_connection
+import asyncio
 
-LOG_FILE_PATH = "rabbitmq_logs.json"
+SPRING_BOOT_URL = "http://spring-boot-service/api/receive-data"
+RETRY_LIMIT = 3
+RETRY_DELAY = 5
 
-def default_serializer(obj):
-    """datetime 객체를 직렬화 가능하도록 변환"""
-    if isinstance(obj, datetime):
-        return obj.isoformat()
-    raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
+# Spring Boot로 데이터를 전송하는 함수
+async def send_data_to_spring_boot(data):
+    """Spring Boot로 데이터를 전송하며 실패 시 재시도."""
+    for attempt in range(RETRY_LIMIT):
+        async with aiohttp.ClientSession() as session:
+            try:
+                async with session.post(SPRING_BOOT_URL, json=data) as response:
+                    if response.status == 200:
+                        logging.info(f"Successfully sent data to Spring Boot: {data}")
+                        return
+                    else:
+                        logging.error(f"Failed to send data, status: {response.status}")
+                        if attempt < RETRY_LIMIT - 1:
+                            await asyncio.sleep(RETRY_DELAY)
+            except aiohttp.ClientError as e:
+                logging.error(f"HTTP request failed: {e}")
+                if attempt < RETRY_LIMIT - 1:
+                    await asyncio.sleep(RETRY_DELAY)
 
-def log_rabbitmq_message(alert_data: dict, status: str):
-    """RabbitMQ 메시지를 로컬 파일에 기록."""
-    if not os.path.exists(LOG_FILE_PATH):
-        with open(LOG_FILE_PATH, "w") as f:
-            json.dump({}, f)
-
-    with open(LOG_FILE_PATH, "r") as f:
-        try:
-            logs = json.load(f)
-        except json.JSONDecodeError:
-            logs = {}
-
-    logs[alert_data["SN"]] = {
-        "data": alert_data,
-        "status": status,
-        "timestamp": datetime.now(),
-    }
-
-    with open(LOG_FILE_PATH, "w") as f:
-        json.dump(logs, f, indent=4, default=default_serializer)
-
-async def send_to_rabbitmq(alert_data: dict):
-    """RabbitMQ로 메시지를 비동기적으로 전송하고 ACK 확인."""
-    retry_count = 0
-    max_retries = 5
-
-    log_rabbitmq_message(alert_data, "PENDING")
-
-    while retry_count < max_retries:
-        try:
-            connection = await aio_pika.connect_robust(
-                host=RABBITMQ_HOST,
-                port=RABBITMQ_PORT,
-                login=RABBITMQ_LOGIN,
-                password=RABBITMQ_PASSWORD,
-            )
-
-            async with connection:
-                channel = await connection.channel()
-
-                queue = await channel.declare_queue(
-                    RABBITMQ_QUEUE,
-                    durable=True,
-                    arguments={"x-queue-type": "quorum"},
-                )
-
-                message = aio_pika.Message(
-                    body=json.dumps(alert_data).encode(),
-                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-                )
-
-                await channel.default_exchange.publish(
-                    message, routing_key=queue.name, mandatory=True
-                )
-
-                logging.info(
-                    f"RabbitMQ로 메시지 전송 완료 및 ACK 수신 (SN={alert_data['SN']})"
-                )
-
-                log_rabbitmq_message(alert_data, "SUCCESS")
-                return
-
-        except aio_pika.exceptions.DeliveryError as e:
-            logging.error(f"RabbitMQ 메시지 전송 실패 (SN={alert_data['SN']}): {e}")
-        except Exception as e:
-            logging.error(f"RabbitMQ 전송 중 예기치 못한 오류 발생: {e}")
-
-        retry_count += 1
-        logging.info(f"RabbitMQ 재시도 {retry_count}/{max_retries}")
-        await asyncio.sleep(5)
-
-    logging.error(f"RabbitMQ 전송 실패 후 캐싱 시도: SN={alert_data['SN']}")
-
-    # Redis 연결 확인 및 예외 처리 추가
-    try:
-        redis_conn = await get_redis_connection()
-        if redis_conn:  # Redis 연결에 성공했을 때만 처리
-            await cache_data(f"rabbitmq_failed_{alert_data['SN']}", alert_data)
-        else:
-            raise ConnectionError("Redis 연결 실패")
-
-    except (ConnectionError, Exception) as e:  # 예외 처리 범위를 넓혀 모든 오류에 대해 처리
-        logging.error(f"Redis 연결 실패 또는 다른 오류 발생: {e}")
-        save_to_local_cache(f"rabbitmq_failed_{alert_data['SN']}", alert_data)
-
-        logging.info(
-            f"PostgreSQL과 Redis가 다운 상태입니다. 로컬 캐시에 데이터를 저장했습니다. SN={alert_data['SN']}"
-        )
-
-    # 전송 실패 시 로그 파일에 실패 상태 업데이트
-    log_rabbitmq_message(alert_data, "FAILED")
+    logging.error(f"Failed to send data after {RETRY_LIMIT} attempts: {data}")

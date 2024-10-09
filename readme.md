@@ -12,19 +12,25 @@
 
 ```bash
 .
-├── main.py                  # 주 실행 파일 (API 데이터를 주기적으로 수집 및 처리)
-├── app/
+├── Dockerfile               # (Optional) Docker를 사용할 경우의 설정 파일
+├── LICENSE                  # 라이선스 파일
+├── app                      # 애플리케이션 로직이 포함된 폴더
 │   ├── __init__.py
-│   ├── config.py            # 환경 변수 및 설정 관리 (API 키, DB 정보, RabbitMQ 설정)
-│   ├── database.py          # PostgreSQL 연결 및 데이터 처리 함수
-│   ├── models.py            # SQLAlchemy 모델 (데이터베이스 테이블 정의)
-│   ├── api.py               # API 호출 및 데이터 수집 함수
-│   ├── producer.py          # RabbitMQ 메시지 전송 함수
-│   ├── scheduler.py         # 주기적으로 작업을 실행하는 스케줄러
-├── .env                     # 환경 변수 파일 (API 키, DB 정보 등 설정)
-├── requirements.txt         # 의존성 목록
-├── docker-compose.yaml       # Docker Compose 설정 파일
-└── Dockerfile               # Docker 빌드 설정 파일
+│   ├── api.py
+│   ├── background_tasks.py   # Redis에 이벤트를 게시하는 백그라운드 작업
+│   ├── cache.py              # Redis 관련 캐시 처리
+│   ├── config.py             # 환경변수 및 설정 파일 로드
+│   ├── database.py           # PostgreSQL DB와의 상호작용
+│   ├── gps.py                # GPS 데이터 처리 관련
+│   ├── log_file.py           # 로그 파일 관리
+│   ├── models.py             # SQLAlchemy 모델 정의
+│   ├── producer.py           # Spring Boot로 데이터 전송하는 로직
+│   ├── redis_listener.py     # Redis Pub/Sub 구독을 처리하는 로직
+│   ├── scheduler.py          # 주기적으로 작업 실행하는 스케줄러
+│   ├── utils.py              # 유틸리티 함수들
+│   └── validator.py          # 데이터 유효성 검사
+├── main.py                  # FastAPI 서버 엔트리 포인트
+└── requirements.txt         # 의존성 목록
 ```
 
 ## 설치 및 실행 방법
