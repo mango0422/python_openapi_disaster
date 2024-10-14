@@ -1,15 +1,12 @@
+# app/cache.py
+from datetime import datetime
 import redis.asyncio as redis
 import json
-import pytz
-from datetime import datetime
 import logging
-import os
 from redis.exceptions import ConnectionError
 
 from app.config import REDIS_HOST, REDIS_PORT, REDIS_DB
 
-KST = pytz.timezone("Asia/Seoul")
-LOCAL_CACHE_PATH = "local_cache.json"
 redis_conn = None  # 전역 redis 연결 객체
 
 
@@ -36,10 +33,8 @@ async def cache_data(key: str, value: dict, expiration: int = 3600):
             logging.info(f"Redis 캐시에 데이터 저장: {key}")
         except Exception as e:
             logging.error(f"Redis에 데이터 저장 중 오류 발생: {e}")
-            save_to_local_cache(key, value)  # 실패 시 로컬 캐시에 저장
     else:
-        logging.warning("Redis 연결 실패, 로컬 캐시에 데이터 저장")
-        save_to_local_cache(key, value)  # Redis 연결 실패 시 로컬 캐시에 저장
+        logging.warning("Redis 연결 실패")
 
 
 async def get_cached_data(key: str):
@@ -53,52 +48,35 @@ async def get_cached_data(key: str):
                 return json.loads(data)
             else:
                 logging.info(f"Redis 캐시에 데이터 없음: {key}")
-                return get_from_local_cache(key)  # 캐시에 없을 경우 로컬 캐시에서 조회
+                return None
         except Exception as e:
             logging.error(f"Redis에서 데이터 조회 중 오류 발생: {e}")
-            return get_from_local_cache(key)
-    else:
-        logging.warning("Redis 연결 실패, 로컬 캐시에서 데이터 조회")
-        return get_from_local_cache(key)
-
-
-def save_to_local_cache(key: str, value: dict):
-    """로컬 파일에 캐시 데이터를 저장."""
-    try:
-        if not os.path.exists(LOCAL_CACHE_PATH):
-            with open(LOCAL_CACHE_PATH, "w") as f:
-                json.dump({}, f)
-
-        with open(LOCAL_CACHE_PATH, "r") as f:
-            try:
-                local_cache = json.load(f)
-            except json.JSONDecodeError:
-                logging.error("로컬 캐시 파일 손상, 재생성")
-                local_cache = {}
-
-        local_cache[key] = value
-
-        with open(LOCAL_CACHE_PATH, "w") as f:
-            json.dump(local_cache, f)
-
-        logging.info(f"로컬 캐시에 데이터 저장: {key}")
-    except Exception as e:
-        logging.error(f"로컬 캐시에 데이터 저장 중 오류 발생: {e}")
-
-
-def get_from_local_cache(key: str):
-    """로컬 파일에서 캐시 데이터를 조회."""
-    try:
-        if not os.path.exists(LOCAL_CACHE_PATH):
             return None
-
-        with open(LOCAL_CACHE_PATH, "r") as f:
-            local_cache = json.load(f)
-            return local_cache.get(key)
-
-    except json.JSONDecodeError:
-        logging.error("로컬 캐시 파일 손상")
+    else:
+        logging.warning("Redis 연결 실패")
         return None
-    except Exception as e:
-        logging.error(f"로컬 캐시에서 데이터 조회 중 오류 발생: {e}")
-        return None
+
+
+async def cache_location(
+    user_id: str, latitude: float, longitude: float, expiration: int = 3600
+):
+    """GPS 데이터를 Redis에 캐싱."""
+    redis_conn = await get_redis_connection()
+    if redis_conn:
+        try:
+            location_data = {
+                "user_id": user_id,
+                "latitude": latitude,
+                "longitude": longitude,
+                "timestamp": datetime.now(datetime.timezone.utc).strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                ),  # UTC 타임스탬프
+            }
+            await redis_conn.set(
+                f"user:{user_id}:location", json.dumps(location_data), ex=expiration
+            )
+            logging.info(f"위치 데이터 캐시 저장 완료: user_id={user_id}")
+        except Exception as e:
+            logging.error(f"위치 데이터를 Redis에 캐시하는 중 오류 발생: {e}")
+    else:
+        logging.warning("Redis 연결 실패로 위치 데이터를 캐싱할 수 없습니다.")
